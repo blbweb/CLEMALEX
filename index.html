@@ -252,7 +252,7 @@ function aeStudentResourceDeleteButton(path){
   const uid=currentId();
   if(!uid||!path.startsWith(uid+'/')){alert('Ce document ne se trouve pas dans ton espace.');return}
   const filename=readableFilename(path).replace(/\.html?\.txt$/i,'.html');
-  if(!confirm('Retirer « '+filename+' » de tes matières ?\\n\\nLe document restera conservé chez le Parent.'))return;
+  if(!confirm('Retirer « '+filename+' » de tes matières ?\n\nLe document restera conservé chez le Parent.'))return;
   button.disabled=true;
   try{
    await aeStudentHideResource(path);
