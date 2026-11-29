@@ -232,8 +232,8 @@ function aeStudentResourceDeleteButton(path){
   if(!authenticated()||isParent())return;
   const uid=currentId();
   if(!uid||!path.startsWith(uid+'/')){alert('Ce document ne se trouve pas dans ton espace.');return}
-  const filename=readableFilename(path).replace(/\\.html?\\.txt$/i,'.html');
-  if(!confirm('Supprimer définitivement « '+filename+' » ?\\n\\nLe document disparaîtra aussi de Gestion des ressources du Parent.'))return;
+  const filename=readableFilename(path).replace(/\.html?\.txt$/i,'.html');
+  if(!confirm('Supprimer définitivement « '+filename+' » ?\n\nLe document disparaîtra aussi de Gestion des ressources du Parent.'))return;
   button.disabled=true;
   try{
    const {data,error}=await client.storage.from(resourcesBucket).remove([path]);
@@ -249,7 +249,7 @@ function aeStudentResourceDeleteButton(path){
 }
 async function aeAppendFlexibleResource(section,path){
  try{
-  if(/\\.link\\.json$/i.test(path)||/\\.youtube\\.json$/i.test(path)){
+  if(/\.link\.json$/i.test(path)||/\.youtube\.json$/i.test(path)){
    const {data,error}=await client.storage.from(resourcesBucket).download(path);
    if(error)throw error;
    const item=JSON.parse(await data.text()),u=new URL(item.url);
@@ -262,7 +262,7 @@ async function aeAppendFlexibleResource(section,path){
   }
   const {data,error}=await client.storage.from(resourcesBucket).createSignedUrl(path,3600);
   if(error)throw error;
-  if(/\\.(mp4|webm)$/i.test(path)){
+  if(/\.(mp4|webm)$/i.test(path)){
    const wrap=document.createElement('div');wrap.className='video-item';
    const title=document.createElement('strong');title.textContent='🎞 '+readableFilename(path);
    const video=document.createElement('video');video.controls=true;video.playsInline=true;
@@ -272,7 +272,7 @@ async function aeAppendFlexibleResource(section,path){
   const row=document.createElement('div');row.className='resource-entry';
   const a=document.createElement('a');a.className='file-link';a.href=data.signedUrl;
   a.target='_blank';a.rel='noopener noreferrer';
-  a.textContent='📎 '+readableFilename(path).replace(/\\.html?\\.txt$/i,'.html');
+  a.textContent='📎 '+readableFilename(path).replace(/\.html?\.txt$/i,'.html');
   aeBindHtmlLink(a,path);row.append(a,aeStudentResourceDeleteButton(path));section.append(row);
  }catch(e){const msg=document.createElement('p');msg.className='hint';msg.textContent='Ressource indisponible : '+(e.message||e);section.append(msg)}
 }
