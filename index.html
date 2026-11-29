@@ -222,28 +222,44 @@ function cloudChapterView(){renderChapter(cloudChapter,null)}
 function renderChapter(title,localLesson){const show=load(user).visible;app.innerHTML=toolbar()+`<button class="back" data-act="back-lesson">← ${safe(subject)}</button><div class="chapter-hero"><div class="eyebrow">${safe(user)} · ${safe(subject)} · CHAPITRE</div><div class="chapter-title">${safe(title)}</div></div><div id="aeRevisionTop" aria-live="polite"></div><div class="doc-groups" id="chapterResources">${resourceCategories.map(c=>`<section class="doc-group"><h3>${categoryHeading(c)}</h3><p class="muted">Chargement…</p></section>`).join('')}</div>${localLesson&&show.cours?photoArea():''}<p class="note" style="margin-top:20px">Les documents Word, PDF et images ajoutés par Parent sont enregistrés en ligne. Les notes et les chapitres créés localement sur cet appareil ne sont pas encore synchronisés.</p>`;if(localLesson)bindPhotoControls();loadChapterResources(title)}
 function categoryHeading(c){return ({revisions:'⭐ Révision complète interactive',cours:'📖 Cours',exercices:'✏️ Exercices',corriges:'✅ Corrigés',memos:'📝 Mémos / Synthèses',videos:'📺 Vidéos'})[c]||c}
 function readableFilename(path){let n=decodeURIComponent(path.split('/').pop());n=n.replace(/^\d{13}-[a-z0-9]{6}-/i,'').replace(/^\d{13}-[a-z0-9]{5,9}\./i,'photo.');return n.replace(/_/g,' ')}
-async function loadChapterResources(title){const area=document.getElementById('chapterResources');if(!area)return;if(!authenticated()||isParent()){area.innerHTML='<p class="muted">Connecte-toi avec le compte de l’élève pour consulter les documents.</p>';return}const selected=user,mat=subject,id=currentId();const {paths,errors}=await listResourcesRecursive(`${id}/${slug(mat)}/${slug(title)}`);if(!area.isConnected||selected!==user||mat!==subject)return;if(errors.length){area.textContent='Impossible de charger les ressources : '+errors.join('; ');return}area.replaceChildren();const revisionArea=document.getElementById('aeRevisionTop');if(revisionArea){revisionArea.replaceChildren();const revisions=paths.filter(p=>p.split('/')[3]==='revisions'&&aeIsHtmlResource(p));if(revisions.length){const panel=document.createElement('section');panel.className='panel ae-revision-banner';const h=document.createElement('h2');h.textContent='⭐ Révision complète interactive';panel.append(h);const desc=document.createElement('p');desc.textContent='Revois la leçon, fais les exercices et teste tes connaissances en un seul endroit.';panel.append(desc);for(const path of revisions){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent='🚀 Ouvrir ma révision complète';button.onclick=async()=>{button.disabled=true;try{await aeOpenHtmlResource(path)}catch(err){alert('Impossible d’ouvrir la révision : '+err.message)}finally{button.disabled=false}};panel.append(button)}revisionArea.append(panel)}}for(const cat of resourceCategories){if(cat==='revisions')continue;const section=document.createElement('section');section.className='doc-group';const heading=document.createElement('h3');heading.textContent=categoryHeading(cat);section.append(heading);const matching=paths.filter(p=>p.split('/')[3]===cat);if(!matching.length){const p=document.createElement('p');p.className='muted';p.textContent='Aucun document pour le moment.';section.append(p)}for(const path of matching){if(cat==='videos')continue;if(/\/qcm-[^/]+\.json$/i.test(path))continue;await aeAppendFlexibleResource(section,path)}if(cat==='exercices')await addStudentQcms(section,matching);if(cat==='videos')await addStudentVideos(section,matching);area.append(section)}}
+// Les documents du Parent restent dans le stockage : chaque élève masque uniquement ceux qu'il ne veut plus voir.
+// La liste est enregistrée dans son profil Supabase Auth pour la retrouver sur tous ses appareils.
+async function aeStudentHiddenResources(){
+ if(!client||!authenticated()||isParent())return [];
+ const {data,error}=await client.auth.getUser();
+ if(error)throw error;
+ if(!data?.user||data.user.id!==currentId())throw Error('Session élève non reconnue.');
+ return Array.isArray(data.user.user_metadata?.ae_hidden_resource_paths)?data.user.user_metadata.ae_hidden_resource_paths:[];
+}
+async function aeStudentHideResource(path){
+ const uid=currentId();
+ if(!uid||!authenticated()||isParent()||!path.startsWith(uid+'/'))throw Error('Document en dehors de ton espace.');
+ const hidden=await aeStudentHiddenResources();
+ if(hidden.includes(path))return;
+ const next=[...hidden,path];
+ const {data,error}=await client.auth.updateUser({data:{ae_hidden_resource_paths:next}});
+ if(error)throw error;
+ if(data?.user&&session)session={...session,user:data.user};
+}
+async function loadChapterResources(title){const area=document.getElementById('chapterResources');if(!area)return;if(!authenticated()||isParent()){area.innerHTML='<p class="muted">Connecte-toi avec le compte de l’élève pour consulter les documents.</p>';return}const selected=user,mat=subject,id=currentId();const {paths:allPaths,errors}=await listResourcesRecursive(`${id}/${slug(mat)}/${slug(title)}`);const hidden=new Set(await aeStudentHiddenResources());const paths=allPaths.filter(p=>!hidden.has(p));if(!area.isConnected||selected!==user||mat!==subject)return;if(errors.length){area.textContent='Impossible de charger les ressources : '+errors.join('; ');return}area.replaceChildren();const revisionArea=document.getElementById('aeRevisionTop');if(revisionArea){revisionArea.replaceChildren();const revisions=paths.filter(p=>p.split('/')[3]==='revisions'&&aeIsHtmlResource(p));if(revisions.length){const panel=document.createElement('section');panel.className='panel ae-revision-banner';const h=document.createElement('h2');h.textContent='⭐ Révision complète interactive';panel.append(h);const desc=document.createElement('p');desc.textContent='Revois la leçon, fais les exercices et teste tes connaissances en un seul endroit.';panel.append(desc);for(const path of revisions){const button=document.createElement('button');button.type='button';button.className='primary';button.textContent='🚀 Ouvrir ma révision complète';button.onclick=async()=>{button.disabled=true;try{await aeOpenHtmlResource(path)}catch(err){alert('Impossible d’ouvrir la révision : '+err.message)}finally{button.disabled=false}};panel.append(button)}revisionArea.append(panel)}}for(const cat of resourceCategories){if(cat==='revisions')continue;const section=document.createElement('section');section.className='doc-group';const heading=document.createElement('h3');heading.textContent=categoryHeading(cat);section.append(heading);const matching=paths.filter(p=>p.split('/')[3]===cat);if(!matching.length){const p=document.createElement('p');p.className='muted';p.textContent='Aucun document pour le moment.';section.append(p)}for(const path of matching){if(cat==='videos')continue;if(/\/qcm-[^/]+\.json$/i.test(path))continue;await aeAppendFlexibleResource(section,path)}if(cat==='exercices')await addStudentQcms(section,matching);if(cat==='videos')await addStudentVideos(section,matching);area.append(section)}}
 // Affichage adapté à chaque format dans Cours / Exercices / Corrigés / Mémo.
 // Action réservée à l'élève propriétaire du dossier, sans toucher aux autres élèves.
 function aeStudentResourceDeleteButton(path){
  const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='🗑 Supprimer';
- button.setAttribute('aria-label','Supprimer le document '+readableFilename(path));
+ button.setAttribute('aria-label','Retirer de mes ressources : '+readableFilename(path));
  button.onclick=async()=>{
   if(!authenticated()||isParent())return;
   const uid=currentId();
   if(!uid||!path.startsWith(uid+'/')){alert('Ce document ne se trouve pas dans ton espace.');return}
   const filename=readableFilename(path).replace(/\.html?\.txt$/i,'.html');
-  if(!confirm('Supprimer définitivement « '+filename+' » ?\n\nLe document disparaîtra aussi de Gestion des ressources du Parent.'))return;
+  if(!confirm('Retirer « '+filename+' » de tes matières ?\\n\\nLe document restera conservé chez le Parent.'))return;
   button.disabled=true;
   try{
-   const {data,error}=await client.storage.from(resourcesBucket).remove([path]);
-   if(error)throw error;
-   if(!Array.isArray(data)||!data.length)throw Error('Suppression non confirmée dans Supabase.');
-   // Recharger la liste du chapitre pour synchroniser tous ses affichages.
+   await aeStudentHideResource(path);
    const title=cloudChapter||load(user).lessons.find(l=>l.id===lesson)?.title;
    if(title)await loadChapterResources(title);
    else render();
-  }catch(e){alert('Suppression impossible : '+(e.message||e)+'. Vérifie les droits Supabase.');button.disabled=false}
+  }catch(e){alert('Impossible de retirer ce document : '+(e.message||e));button.disabled=false}
  };
  return button;
 }
